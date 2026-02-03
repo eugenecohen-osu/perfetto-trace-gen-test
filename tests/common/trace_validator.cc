@@ -1,5 +1,6 @@
 #include "trace_validator.h"
 
+#include <set>
 #include <algorithm>
 #include <fstream>
 #include <sstream>

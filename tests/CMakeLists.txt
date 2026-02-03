@@ -5,9 +5,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Perfetto SDK
-set(PERFETTO_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../perfetto/sdk")
+set(PERFETTO_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../perfetto/sdk")
 if(NOT EXISTS "${PERFETTO_SDK_DIR}/perfetto.h")
   message(FATAL_ERROR "Perfetto SDK not found at ${PERFETTO_SDK_DIR}")
+endif()
+
+# Perfetto shared library
+set(PERFETTO_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/lib")
+set(PERFETTO_LIB "${PERFETTO_LIB_DIR}/libperfetto.so")
+if(NOT EXISTS "${PERFETTO_LIB}")
+  message(FATAL_ERROR "Perfetto shared library not found at ${PERFETTO_LIB}")
 endif()
 
 # ============================================================================
@@ -24,6 +31,7 @@ target_include_directories(trace_test_utils PUBLIC
 )
 
 target_link_libraries(trace_test_utils PUBLIC
+  ${PERFETTO_LIB}
   pthread
   dl
 )
@@ -161,8 +169,9 @@ add_custom_target(generate_test_traces
 # Display summary
 message(STATUS "")
 message(STATUS "Trace Test Suite Configuration:")
-message(STATUS "  Perfetto SDK: ${PERFETTO_SDK_DIR}")
-message(STATUS "  Unit Tests:   ${GTEST_FOUND}")
+message(STATUS "  Perfetto SDK:  ${PERFETTO_SDK_DIR}")
+message(STATUS "  Perfetto Lib:  ${PERFETTO_LIB}")
+message(STATUS "  Unit Tests:    ${GTEST_FOUND}")
 message(STATUS "")
 message(STATUS "Targets:")
 message(STATUS "  make run_tests           - Build and run all tests")

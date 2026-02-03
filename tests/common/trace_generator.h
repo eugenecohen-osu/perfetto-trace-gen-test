@@ -44,6 +44,7 @@ struct InterruptEvent {
   uint64_t cycle_end;
   uint32_t irq_number;
   std::string handler_name;
+  uint32_t core_id = 0;
 };
 
 // Performance counter sample

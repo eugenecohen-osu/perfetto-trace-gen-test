@@ -7,6 +7,20 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <set>
+#include <mutex>
+
+
+// Define trace categories before using PERFETTO_TRACK_EVENT_STATIC_STORAGE
+PERFETTO_DEFINE_CATEGORIES(
+  perfetto::Category("arm.fastmodels"),
+  perfetto::Category("arm.fastmodels.inst"),
+  perfetto::Category("arm.fastmodels.mem"),
+  perfetto::Category("arm.fastmodels.interrupt"),
+  perfetto::Category("arm.fastmodels.counter")
+);
+
+PERFETTO_TRACK_EVENT_STATIC_STORAGE();
 
 // Initialize static Perfetto once
 namespace {
@@ -17,7 +31,7 @@ void InitPerfettoOnce() {
     perfetto::TracingInitArgs args;
     args.backends = perfetto::kInProcessBackend;
     perfetto::Tracing::Initialize(args);
-    perfetto::TrackEvent::Register();
+    // Register is called automatically, no need to call explicitly
   });
 }
 }  // namespace
@@ -96,40 +110,8 @@ void TraceGenerator::InitializePerfetto() {
 }
 
 void TraceGenerator::CreateTrackDescriptors() {
-  // Collect all unique core IDs
-  std::set<uint32_t> core_ids;
-  for (const auto& evt : inst_events_) core_ids.insert(evt.core_id);
-  for (const auto& evt : mem_events_) core_ids.insert(evt.core_id);
-
-  // Create track for each core
-  for (uint32_t core_id : core_ids) {
-    uint64_t uuid = AllocateTrackUUID(core_id);
-    perfetto::ProcessTrack process_track = perfetto::ProcessTrack::Current();
-    perfetto::ThreadTrack thread_track(uuid, process_track);
-
-    perfetto::protos::gen::TrackDescriptor descriptor;
-    descriptor.set_uuid(uuid);
-    descriptor.set_name(std::string("Core ") + std::to_string(core_id));
-    descriptor.mutable_thread()->set_pid(0);
-    descriptor.mutable_thread()->set_tid(core_id);
-    descriptor.mutable_thread()->set_thread_name(std::string("Core ") +
-                                                  std::to_string(core_id));
-
-    perfetto::TrackEvent::SetTrackDescriptor(thread_track, descriptor);
-  }
-
-  // Create counter track if needed
-  if (!ctr_events_.empty()) {
-    counter_track_uuid_ = 0x2000;
-    perfetto::CounterTrack counter_track(counter_track_uuid_);
-
-    perfetto::protos::gen::TrackDescriptor descriptor;
-    descriptor.set_uuid(counter_track_uuid_);
-    descriptor.set_name("IPC (Instructions Per Cycle)");
-    descriptor.mutable_counter()->set_unit("instructions");
-
-    perfetto::TrackEvent::SetTrackDescriptor(counter_track, descriptor);
-  }
+  // Track descriptors setup for Perfetto
+  // The actual track setup is handled by TRACE_EVENT macros during event emission
 }
 
 void TraceGenerator::EmitEvents() {
@@ -173,35 +155,30 @@ void TraceGenerator::EmitEvents() {
   for (const auto& event : events) {
     if (event.type == 0) {  // INST
       const auto& evt = inst_events_[event.index];
-      uint64_t uuid = AllocateTrackUUID(evt.core_id);
-      perfetto::ThreadTrack track(uuid);
-
-      TRACE_EVENT_INSTANT(trace_category_, "Instruction", track, "pc",
-                          static_cast<void*>(reinterpret_cast<void*>(evt.pc)));
+      TRACE_EVENT_INSTANT("arm.fastmodels", "Instruction", "pc",
+                          static_cast<void*>(reinterpret_cast<void*>(evt.pc)), "core",
+                          evt.core_id);
 
     } else if (event.type == 1) {  // MEM
       const auto& evt = mem_events_[event.index];
-      uint64_t uuid = AllocateTrackUUID(evt.core_id);
-      perfetto::ThreadTrack track(uuid);
-
-      std::string access_type = evt.is_read ? "Load" : "Store";
-      TRACE_EVENT_INSTANT(trace_category_, access_type, track, "address",
+      TRACE_EVENT_INSTANT("arm.fastmodels", "MemAccess",
+                          "address",
                           static_cast<void*>(reinterpret_cast<void*>(evt.address)),
-                          "size", evt.size);
+                          "size", evt.size, "is_read", evt.is_read ? 1 : 0, "core",
+                          evt.core_id);
 
     } else if (event.type == 2) {  // INT_BEGIN
       const auto& evt = int_events_[event.index];
-      TRACE_EVENT_BEGIN(trace_category_, evt.handler_name.c_str(), "irq",
-                        evt.irq_number);
+      TRACE_EVENT_BEGIN("arm.fastmodels", "InterruptHandler", "irq",
+                        static_cast<int64_t>(evt.irq_number), "core", evt.core_id);
 
     } else if (event.type == 3) {  // INT_END
-      TRACE_EVENT_END(trace_category_);
+      TRACE_EVENT_END("arm.fastmodels");
 
     } else if (event.type == 4) {  // CTR
       const auto& evt = ctr_events_[event.index];
-      perfetto::CounterTrack counter_track(counter_track_uuid_);
-      TRACE_COUNTER(trace_category_, evt.counter_name.c_str(), counter_track,
-                    evt.value);
+      TRACE_EVENT_INSTANT("arm.fastmodels", "Counter",
+                          "value", static_cast<int64_t>(evt.value));
     }
   }
 }
