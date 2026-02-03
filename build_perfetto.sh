@@ -32,24 +32,30 @@ echo "✓ Build dependencies checked"
 echo ""
 
 # Step 1: Generate build files with GN using system clang
-echo "[1/3] Generating build files with GN..."
+echo "[1/4] Generating build files with GN..."
 mkdir -p "$OUTPUT_DIR"
 
 # Configure GN to use system clang
+# Key args:
+#   - is_release=true: Release build with optimizations
+#   - perfetto_enable_git_rev=false: Skip git rev (not available in all environments)
+#   - enable_perfetto_trace_processor_json=true: Enable JSON support
+# NOTE: By default, component=true creates separate .so files per component.
+# We build as static components and link them into a single shared library below.
 ./tools/gn gen --check "$OUTPUT_DIR" \
-    --args='cc="clang" cxx="clang++" ar="ar" strip="strip"'
+    --args='is_release=true cc="clang" cxx="clang++" ar="ar" strip="strip" perfetto_enable_git_rev=false'
 echo "✓ Build files generated"
 echo ""
 
 # Step 2: Build SDK and core targets
-echo "[2/3] Building Perfetto targets with Ninja..."
-echo "Building: perfetto (SDK), trace_processor_shell, perfetto_unittests"
-./tools/ninja -C "$OUTPUT_DIR" perfetto trace_processor_shell perfetto_unittests
+echo "[2/4] Building Perfetto targets with Ninja..."
+echo "Building: trace_processor_shell, perfetto_unittests, and core libraries"
+./tools/ninja -C "$OUTPUT_DIR" trace_processor_shell perfetto_unittests
 echo "✓ Targets built successfully"
 echo ""
 
 # Step 3: Verify SDK files
-echo "[3/3] Verifying SDK files..."
+echo "[3/4] Verifying SDK files..."
 SDK_DIR="$PERFETTO_DIR/sdk"
 
 # Check for key SDK files
@@ -66,6 +72,44 @@ for file in "${SDK_FILES[@]}"; do
         echo "⚠ Note: $file (SDK may be generated on-demand)"
     fi
 done
+
+# Locate built perfetto libraries (shared/static) and copy them into parent SDK lib dir
+echo ""
+echo "[3.5] Creating monolithic Perfetto library from SDK source..."
+PARENT_SDK_LIB_DIR="$SCRIPT_DIR/sdk/lib"
+mkdir -p "$PARENT_SDK_LIB_DIR"
+
+# Build a monolithic shared library by compiling perfetto.cc with all symbols
+# This ensures all Track Event and Tracing symbols are available for linking
+if [ -f "$SDK_DIR/perfetto.cc" ] && [ -f "$SDK_DIR/perfetto.h" ]; then
+    echo "Compiling monolithic libperfetto.so from perfetto.cc..."
+    
+    # Compile perfetto.cc as a shared library with all symbols
+    clang++ \
+        -shared \
+        -fPIC \
+        -O2 \
+        -DNDEBUG \
+        -I"$PERFETTO_DIR/sdk" \
+        -I"$PERFETTO_DIR/include" \
+        -I"$PERFETTO_DIR" \
+        -std=c++17 \
+        -pthread \
+        -Wl,--no-undefined \
+        "$SDK_DIR/perfetto.cc" \
+        -o "$PARENT_SDK_LIB_DIR/libperfetto.so"
+    
+    if [ -f "$PARENT_SDK_LIB_DIR/libperfetto.so" ]; then
+        echo "✓ Monolithic libperfetto.so created successfully"
+        ls -lh "$PARENT_SDK_LIB_DIR/libperfetto.so"
+    else
+        echo "✗ Failed to create libperfetto.so"
+        exit 1
+    fi
+else
+    echo "✗ SDK source files not found (perfetto.cc or perfetto.h)"
+    exit 1
+fi
 
 # Step 4: Copy SDK to parent project
 echo ""
