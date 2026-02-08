@@ -169,10 +169,10 @@ void TraceGenerator::CreateTrackDescriptors() {
 }
 
 void TraceGenerator::EmitEvents() {
-  // Build unified event list with timestamps
+  // Build unified event list with simulation timestamps (nanoseconds)
   struct TimedEvent {
-    uint64_t ns;
-    int type;  // 0=INST, 1=MEM, 2=INT_BEGIN, 3=INT_END, 4=CTR
+    uint64_t ns;           // Simulation time in nanoseconds
+    int type;              // 0=INST, 1=MEM, 2=INT_BEGIN, 3=INT_END, 4=CTR
     size_t index;
   };
 
@@ -205,47 +205,54 @@ void TraceGenerator::EmitEvents() {
                      return a.ns < b.ns;
                    });
 
-  // Emit events with proper track assignments (per-core tracks for separation)
+  // Emit events with explicit simulation timestamps (nanoseconds)
+  // All timestamps are from simulation cycles, NOT host wall-clock time
+  
   for (const auto& event : events) {
-    if (event.type == 0) {  // INST
+    if (event.type == 0) {  // INST - zero-duration instant event
       const auto& evt = inst_events_[event.index];
-      // Use separate UUIDs for instructions vs memory: core_id for inst, core_id+0x100 for mem
       uint64_t inst_track_uuid = 0x1000 + evt.core_id;
       
-      TRACE_EVENT_INSTANT("arm.fastmodels.inst", "Instruction", 
+      // Use INSTANT for zero-duration instruction events (not scoped TRACE_EVENT)
+      TRACE_EVENT_INSTANT("arm.fastmodels.inst", "Instruction",
                           perfetto::Track(inst_track_uuid),
+                          event.ns,  // Simulation time (nanoseconds)
                           "pc", static_cast<int64_t>(evt.pc));
 
-    } else if (event.type == 1) {  // MEM
+    } else if (event.type == 1) {  // MEM - zero-duration instant event
       const auto& evt = mem_events_[event.index];
-      // Separate track for memory events on the same core
       uint64_t mem_track_uuid = 0x1100 + evt.core_id;
       
+      // Use INSTANT for zero-duration memory access events
       TRACE_EVENT_INSTANT("arm.fastmodels.mem", "MemAccess",
                           perfetto::Track(mem_track_uuid),
+                          event.ns,  // Simulation time (nanoseconds)
                           "address", static_cast<int64_t>(evt.address),
                           "size", static_cast<int64_t>(evt.size));
 
-    } else if (event.type == 2) {  // INT_BEGIN
+    } else if (event.type == 2) {  // INT_BEGIN - slice start
       const auto& evt = int_events_[event.index];
-      // Interrupts use a shared global track
       uint64_t int_track_uuid = 0x2000;
       
       TRACE_EVENT_BEGIN("arm.fastmodels.interrupt", "IRQ Handler",
                         perfetto::Track(int_track_uuid),
+                        event.ns,  // Simulation time (nanoseconds)
                         "irq", static_cast<int64_t>(evt.irq_number));
 
-    } else if (event.type == 3) {  // INT_END
+    } else if (event.type == 3) {  // INT_END - slice end
       uint64_t int_track_uuid = 0x2000;
-      TRACE_EVENT_END("arm.fastmodels.interrupt", perfetto::Track(int_track_uuid));
+      TRACE_EVENT_END("arm.fastmodels.interrupt",
+                      perfetto::Track(int_track_uuid),
+                      event.ns);  // Simulation time (nanoseconds)
 
-    } else if (event.type == 4) {  // CTR
+    } else if (event.type == 4) {  // CTR - zero-duration counter event
       const auto& evt = ctr_events_[event.index];
       
-      // Emit as counter value
-      TRACE_COUNTER("arm.fastmodels.counter", 
-                    perfetto::CounterTrack("System Counter"),
-                    static_cast<int64_t>(evt.value));
+      // Emit counter as instant event with simulation time
+      TRACE_EVENT_INSTANT("arm.fastmodels.counter", "Counter",
+                          perfetto::CounterTrack("System Counter"),
+                          event.ns,  // Simulation time (nanoseconds)
+                          "value", static_cast<int64_t>(evt.value));
     }
   }
 }
