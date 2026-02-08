@@ -31,7 +31,7 @@ void InitPerfettoOnce() {
     perfetto::TracingInitArgs args;
     args.backends = perfetto::kInProcessBackend;
     perfetto::Tracing::Initialize(args);
-    // Register is called automatically, no need to call explicitly
+    perfetto::TrackEvent::Register();  // Register track events
   });
 }
 }  // namespace
@@ -99,10 +99,19 @@ uint64_t TraceGenerator::AllocateTrackUUID(uint32_t core_id) {
 void TraceGenerator::InitializePerfetto() {
   // Perfetto already initialized via InitPerfettoOnce()
   perfetto::TraceConfig cfg;
-  cfg.add_buffers()->set_size_kb(8192);  // 8MB trace buffer
+  cfg.add_buffers()->set_size_kb(16384);  // 16MB trace buffer
 
   auto* ds_cfg = cfg.add_data_sources()->mutable_config();
   ds_cfg->set_name("track_event");
+  
+  // Enable all ARM FastModels categories
+  perfetto::protos::gen::TrackEventConfig te_cfg;
+  te_cfg.add_enabled_categories("arm.fastmodels");
+  te_cfg.add_enabled_categories("arm.fastmodels.inst");
+  te_cfg.add_enabled_categories("arm.fastmodels.mem");
+  te_cfg.add_enabled_categories("arm.fastmodels.interrupt");
+  te_cfg.add_enabled_categories("arm.fastmodels.counter");
+  ds_cfg->set_track_event_config_raw(te_cfg.SerializeAsString());
 
   tracing_session_ = perfetto::Tracing::NewTrace();
   tracing_session_->Setup(cfg);
@@ -110,8 +119,28 @@ void TraceGenerator::InitializePerfetto() {
 }
 
 void TraceGenerator::CreateTrackDescriptors() {
-  // Track descriptors setup for Perfetto
-  // The actual track setup is handled by TRACE_EVENT macros during event emission
+  // Create distinct tracks for each core and event type
+  // Allocate UUIDs for core tracks (will be used in EmitEvents)
+  std::set<uint32_t> core_ids;
+  
+  // Collect all unique core IDs
+  for (const auto& evt : inst_events_) {
+    core_ids.insert(evt.core_id);
+  }
+  for (const auto& evt : mem_events_) {
+    core_ids.insert(evt.core_id);
+  }
+  for (const auto& evt : int_events_) {
+    core_ids.insert(evt.core_id);
+  }
+  
+  // Pre-allocate track UUIDs for all cores
+  for (uint32_t core_id : core_ids) {
+    AllocateTrackUUID(core_id);
+  }
+  
+  // Allocate counter track UUID
+  counter_track_uuid_ = 0x2000;
 }
 
 void TraceGenerator::EmitEvents() {
@@ -151,34 +180,44 @@ void TraceGenerator::EmitEvents() {
                      return a.ns < b.ns;
                    });
 
-  // Emit events
+  // Emit events with proper track assignments
   for (const auto& event : events) {
     if (event.type == 0) {  // INST
       const auto& evt = inst_events_[event.index];
-      TRACE_EVENT_INSTANT("arm.fastmodels", "Instruction", "pc",
-                          static_cast<void*>(reinterpret_cast<void*>(evt.pc)), "core",
-                          evt.core_id);
+      uint64_t track_uuid = AllocateTrackUUID(evt.core_id);
+      
+      TRACE_EVENT_INSTANT("arm.fastmodels.inst", "Instruction", 
+                          perfetto::Track(track_uuid),
+                          "pc", static_cast<int64_t>(evt.pc));
 
     } else if (event.type == 1) {  // MEM
       const auto& evt = mem_events_[event.index];
-      TRACE_EVENT_INSTANT("arm.fastmodels", "MemAccess",
-                          "address",
-                          static_cast<void*>(reinterpret_cast<void*>(evt.address)),
-                          "size", evt.size, "is_read", evt.is_read ? 1 : 0, "core",
-                          evt.core_id);
+      uint64_t track_uuid = AllocateTrackUUID(evt.core_id);
+      
+      TRACE_EVENT_INSTANT("arm.fastmodels.mem", "MemAccess",
+                          perfetto::Track(track_uuid),
+                          "address", static_cast<int64_t>(evt.address),
+                          "size", static_cast<int64_t>(evt.size));
 
     } else if (event.type == 2) {  // INT_BEGIN
       const auto& evt = int_events_[event.index];
-      TRACE_EVENT_BEGIN("arm.fastmodels", "InterruptHandler", "irq",
-                        static_cast<int64_t>(evt.irq_number), "core", evt.core_id);
+      uint64_t track_uuid = counter_track_uuid_;
+      
+      TRACE_EVENT_BEGIN("arm.fastmodels.interrupt", "IRQ Handler",
+                        perfetto::Track(track_uuid),
+                        "irq", static_cast<int64_t>(evt.irq_number));
 
     } else if (event.type == 3) {  // INT_END
-      TRACE_EVENT_END("arm.fastmodels");
+      uint64_t track_uuid = counter_track_uuid_;
+      TRACE_EVENT_END("arm.fastmodels.interrupt", perfetto::Track(track_uuid));
 
     } else if (event.type == 4) {  // CTR
       const auto& evt = ctr_events_[event.index];
-      TRACE_EVENT_INSTANT("arm.fastmodels", "Counter",
-                          "value", static_cast<int64_t>(evt.value));
+      
+      // Emit as counter value
+      TRACE_COUNTER("arm.fastmodels.counter", 
+                    perfetto::CounterTrack("System Counter"),
+                    static_cast<int64_t>(evt.value));
     }
   }
 }
