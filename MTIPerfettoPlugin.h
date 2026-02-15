@@ -2,6 +2,8 @@
 #define MTI_PERFETTO_PLUGIN_H
 
 #include "TraceSourceConfig.h"
+#include "TimebaseConfig.h"
+#include "MTIPerfettoTrackManager.h"
 // Include actual MTI headers instead of forward declarations
 // This ensures full type definitions are available for templates
 #include "MTI/ModelTraceInterface.h"
@@ -10,6 +12,31 @@
 #include <map>
 #include <vector>
 #include <cstdint>
+#include <mutex>
+
+/**
+ * @brief Single buffered event from MTI trace source
+ *
+ * Events are collected during callbacks in cycles, then converted to
+ * nanoseconds and emitted to Perfetto after simulation completes.
+ * This approach matches the test scenario pattern from trace_generator.cc.
+ */
+struct BufferedEvent {
+    uint64_t ns;              ///< Timestamp in nanoseconds (from cycles)
+    uint64_t pc;              ///< Program counter (primarily for INST events)
+    uint32_t core_id;         ///< Core identifier
+    std::string event_name;   ///< Event type ("Instruction", "Memory", etc.)
+    std::string source_name;  ///< Trace source name ("INST", "MEMACCESS", etc.)
+    
+    // Optional fields for richer semantics
+    uint64_t metadata;        ///< Additional field (address, interrupt #, etc.)
+    bool has_metadata;        ///< Whether metadata is populated
+    
+    BufferedEvent(uint64_t ns_, uint64_t pc_, uint32_t core_id_,
+                  const std::string& event_name_, const std::string& source_)
+        : ns(ns_), pc(pc_), core_id(core_id_), event_name(event_name_),
+          source_name(source_), metadata(0), has_metadata(false) {}
+};
 
 /**
  * @brief Perfetto trace buffer with high-water mark flushing
@@ -127,6 +154,52 @@ public:
      */
     bool Finalize();
 
+    /**
+     * @brief Buffer an event for later emission to Perfetto
+     *
+     * Called from MTI callbacks during simulation. Stores event in in-memory
+     * buffer to be emitted later (after simulation ends). This avoids
+     * Perfetto initialization overhead during simulation hot path.
+     *
+     * @param cycle Simulation cycle from MTI::EventRecord
+     * @param pc Program counter or primary field value
+     * @param core_id Core identifier
+     * @param event_name Event type ("Instruction", "Memory", "Interrupt", etc.)
+     * @param source_name Trace source name ("INST", "MEMACCESS", etc.)
+     */
+    void BufferEvent(uint64_t cycle, uint64_t pc, uint32_t core_id,
+                    const std::string& event_name,
+                    const std::string& source_name);
+
+    /**
+     * @brief Emit all buffered events to Perfetto
+     *
+     * Called from Finalize() after simulation completes.
+     * Converts cycles to nanoseconds, sorts by timestamp, and emits via
+     * Perfetto SDK TRACE_EVENT macros.
+     *
+     * @return true if emission successful
+     */
+    bool EmitBufferedEvents();
+
+    /**
+     * @brief Get buffered event count
+     * @return Number of events in buffer
+     */
+    size_t GetBufferedEventCount() const;
+
+    /**
+     * @brief Get track manager
+     * @return Reference to track manager
+     */
+    MTIPerfettoTrackManager& GetTrackManager();
+
+    /**
+     * @brief Set timebase configuration for cycle→ns conversion
+     * @param config TimebaseConfig for this plugin instance
+     */
+    void SetTimebaseConfig(const TimebaseConfig& config);
+
 private:
     TraceSourceConfigManager config_mgr_;           ///< Configuration manager
     std::unique_ptr<PerfettoTraceBuffer> trace_buf_; ///< Trace buffer
@@ -135,6 +208,12 @@ private:
     
     // Map of (component, source) pair to trace source for callback dispatch
     std::map<std::pair<std::string, std::string>, TraceSourceSpec> configured_sources_;
+    
+    // Phase 2: Event buffering from callbacks
+    std::vector<BufferedEvent> event_buffer_;       ///< Buffered events during simulation
+    std::mutex buffer_mutex_;                        ///< Synchronization for buffer access
+    TimebaseConfig timebase_config_;                ///< Cycle→nanosecond conversion
+    MTIPerfettoTrackManager track_manager_;         ///< Track UUID and name management
     
     /**
      * @brief Scan all available trace sources and register callbacks
@@ -152,6 +231,24 @@ private:
     bool RegisterTraceSource(const std::string& component,
                             MTI::TraceSource* source,
                             const TraceSourceSpec& spec);
+
+    /**
+     * @brief Initialize Perfetto SDK (called once)
+     * @return true if initialization successful
+     */
+    bool InitializePerfetto();
+
+    /**
+     * @brief Create all track descriptors in Perfetto
+     * @return true if successful
+     */
+    bool CreateTrackDescriptors();
+
+    /**
+     * @brief Write output trace file
+     * @return true if write successful
+     */
+    bool WriteTraceFile();
 };
 
 #endif // MTI_PERFETTO_PLUGIN_H

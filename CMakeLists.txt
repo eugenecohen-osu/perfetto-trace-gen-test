@@ -35,6 +35,9 @@ add_library(mti_perfetto_core
     TraceSourceConfig.h
     MTIPerfettoPlugin.cpp
     MTIPerfettoPlugin.h
+    MTIPerfettoTrackManager.cpp
+    MTIPerfettoTrackManager.h
+    TimebaseConfig.h
     TraceEventCallback.cpp
     TraceEventCallback.h
 )
@@ -88,6 +91,7 @@ add_test(
 # Installation targets
 install(TARGETS mti_perfetto_core DESTINATION lib)
 install(TARGETS MTIPerfettoPlugin DESTINATION lib)
-install(FILES TraceSourceConfig.h MTIPerfettoPlugin.h TraceEventCallback.h
+install(FILES TraceSourceConfig.h MTIPerfettoPlugin.h MTIPerfettoTrackManager.h
+              TimebaseConfig.h TraceEventCallback.h
         DESTINATION include)
 install(FILES trace_sources_config.json DESTINATION etc/mti-perfetto)

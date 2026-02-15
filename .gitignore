@@ -1,3 +1,5 @@
 ARM
 build
 build_config_test
+build_mti_plugin
+build_mti
