@@ -1,0 +1,84 @@
+cmake_minimum_required(VERSION 3.10)
+project(MTIPerfettoPlugin)
+
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Find required packages
+find_package(RapidJSON REQUIRED)
+
+# Option to specify ARM Fast Models installation directory
+set(FM_INSTALL_DIR "" CACHE PATH "ARM Fast Models installation directory")
+
+# Include directories
+include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+include_directories(${RAPIDJSON_INCLUDE_DIRS})
+
+# If FM_INSTALL_DIR is provided, add MTI headers
+if(FM_INSTALL_DIR)
+    include_directories(${FM_INSTALL_DIR}/include)
+    link_directories(${FM_INSTALL_DIR}/lib)
+endif()
+
+# Core plugin library (without MTI dependencies)
+add_library(mti_perfetto_core
+    TraceSourceConfig.cpp
+    TraceSourceConfig.h
+    MTIPerfettoPlugin.cpp
+    MTIPerfettoPlugin.h
+    TraceEventCallback.cpp
+    TraceEventCallback.h
+)
+
+target_include_directories(mti_perfetto_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${RAPIDJSON_INCLUDE_DIRS}
+)
+
+# Main plugin dynamic library (requires MTI SDK)
+if(FM_INSTALL_DIR)
+    add_library(MTIPerfettoPlugin SHARED
+        MTIPerfettoPluginEntry.cpp
+    )
+    
+    target_link_libraries(MTIPerfettoPlugin
+        mti_perfetto_core
+    )
+    
+    # Set output directory for the library
+    set_target_properties(MTIPerfettoPlugin PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+        PREFIX "lib"
+    )
+    
+    message(STATUS "MTI Perfetto Plugin will be built at: ${CMAKE_BINARY_DIR}/lib/libMTIPerfettoPlugin.so")
+else()
+    message(WARNING "FM_INSTALL_DIR not provided. To build the full plugin, use:")
+    message(WARNING "  cmake -DFM_INSTALL_DIR=/path/to/ARM/FastModelsPortfolio_11.30 ..")
+    message(STATUS "Building core library only (without MTI dependencies)")
+endif()
+
+# Unit test for core components (no MTI dependencies)
+add_executable(mti_plugin_core_test
+    test_mti_plugin_core.cpp
+)
+
+target_link_libraries(mti_plugin_core_test
+    mti_perfetto_core
+)
+
+# Enable testing
+enable_testing()
+add_test(
+    NAME MTIPluginCoreTest
+    COMMAND mti_plugin_core_test
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+# Installation targets
+install(TARGETS mti_perfetto_core DESTINATION lib)
+if(FM_INSTALL_DIR)
+    install(TARGETS MTIPerfettoPlugin DESTINATION lib)
+endif()
+install(FILES TraceSourceConfig.h MTIPerfettoPlugin.h TraceEventCallback.h
+        DESTINATION include)
