@@ -1,0 +1,64 @@
+{
+  "description": "MTI Trace Source Configuration",
+  "version": "1.0",
+  "comment": "Specifies which trace sources are enabled for callbacks. Presence in this configuration implies the source is enabled. Sources can be specified via full path (component.source) or source name pattern matching.",
+  
+  "trace_sources": [
+    {
+      "name": "Core 0 Instructions",
+      "comment": "Full path specification: component.source format",
+      "path": "Core0.INST",
+      "description": "Instruction trace from Core 0 component"
+    },
+    {
+      "name": "Core 1 Instructions",
+      "comment": "Full path specification: component.source format",
+      "path": "Core1.INST",
+      "description": "Instruction trace from Core 1 component"
+    },
+    {
+      "name": "Instructions - All Cores",
+      "comment": "Source name matching: will match any component with INST source",
+      "match_source_name": "INST",
+      "description": "Matches INST trace source from any component"
+    },
+    {
+      "name": "Pipeline Events",
+      "comment": "Full path specification",
+      "path": "Core0.PIPE",
+      "description": "Pipeline events from Core 0"
+    },
+    {
+      "name": "Memory Access - All",
+      "comment": "Source name matching: will match MEMACCESS from any component",
+      "match_source_name": "MEMACCESS",
+      "description": "Memory access events from all components"
+    },
+    {
+      "name": "Interrupt Handling",
+      "comment": "Full path specification",
+      "path": "GIC.INTERRUPT",
+      "description": "GIC interrupt events"
+    },
+    {
+      "name": "Context Switch",
+      "comment": "Source name matching for context switch events",
+      "match_source_name": "CTX_SWITCH",
+      "description": "CPU context switch events"
+    }
+  ],
+
+  "matching_rules": {
+    "comment": "Configuration for how source matching works",
+    "case_sensitive": false,
+    "full_path_format": "component.source",
+    "path_separator": ".",
+    "priority": "full_path_before_match"
+  },
+
+  "output_options": {
+    "comment": "Options for trace output generation",
+    "include_disabled_sources": false,
+    "verbose_logging": false
+  }
+}

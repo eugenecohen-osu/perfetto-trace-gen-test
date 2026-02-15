@@ -1,0 +1,39 @@
+cmake_minimum_required(VERSION 3.10)
+project(TraceSourceConfigTest)
+
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Find rapidjson
+find_package(RapidJSON CONFIG REQUIRED)
+
+# Add library for trace source configuration
+add_library(trace_source_config
+    TraceSourceConfig.cpp
+    TraceSourceConfig.h
+)
+
+target_include_directories(trace_source_config PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(trace_source_config PUBLIC
+    rapidjson
+)
+
+# Add test executable
+add_executable(trace_source_config_test
+    trace_source_config_test.cpp
+)
+
+target_link_libraries(trace_source_config_test
+    trace_source_config
+)
+
+# Test target
+enable_testing()
+add_test(
+    NAME TraceSourceConfigTest
+    COMMAND trace_source_config_test ${CMAKE_CURRENT_SOURCE_DIR}/trace_sources_config.json
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+)
