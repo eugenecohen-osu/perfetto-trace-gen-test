@@ -14,6 +14,11 @@
 #include <cstdint>
 #include <mutex>
 
+// Forward declaration of Perfetto types to avoid heavy includes in plugin
+namespace perfetto {
+    class TracingSession;
+}  // namespace perfetto
+
 /**
  * @brief Single buffered event from MTI trace source
  *
@@ -214,6 +219,10 @@ private:
     std::mutex buffer_mutex_;                        ///< Synchronization for buffer access
     TimebaseConfig timebase_config_;                ///< Cycle→nanosecond conversion
     MTIPerfettoTrackManager track_manager_;         ///< Track UUID and name management
+    
+    // Phase 2b: Perfetto SDK integration
+    std::unique_ptr<perfetto::TracingSession> tracing_session_;  ///< Perfetto tracing session
+    std::string output_trace_file_;                  ///< Output .pftrace file path
     
     /**
      * @brief Scan all available trace sources and register callbacks

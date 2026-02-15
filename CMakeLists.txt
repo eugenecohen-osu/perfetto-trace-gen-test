@@ -1,12 +1,23 @@
 cmake_minimum_required(VERSION 3.10)
 project(MTIPerfettoPlugin VERSION 1.0)
 
-set(CMAKE_CXX_STANDARD 14)
+# Perfetto SDK requires C++17 (for std::optional support)
+# MTI requires C++14 minimum compatibility, but we use C++17 when Perfetto is available
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -Wall")
 
 # Find required packages
 find_package(RapidJSON REQUIRED)
+
+# Perfetto SDK for trace generation
+set(PERFETTO_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/sdk" CACHE PATH "Perfetto SDK directory")
+if(NOT EXISTS "${PERFETTO_SDK_DIR}/perfetto.h")
+    message(WARNING "Perfetto SDK not found at ${PERFETTO_SDK_DIR}/perfetto.h")
+    message(WARNING "Phase 2b (Perfetto event emission) will not be available")
+else()
+    message(STATUS "Found Perfetto SDK at ${PERFETTO_SDK_DIR}")
+endif()
 
 # ARM Fast Models SDK is required for MTI plugin
 set(FM_INSTALL_DIR "" CACHE PATH "ARM Fast Models installation directory (REQUIRED)")
@@ -23,14 +34,17 @@ endif()
 # Include directories
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 include_directories(${RAPIDJSON_INCLUDE_DIRS})
+include_directories(${PERFETTO_SDK_DIR})
 include_directories(${FM_INSTALL_DIR}/include/fmruntime)
 include_directories(${FM_INSTALL_DIR}/include/fmruntime/eslapi)
 
 # Link directories
 link_directories(${FM_INSTALL_DIR}/lib)
+link_directories(${PERFETTO_SDK_DIR}/lib)
 
 # Core plugin library (without MTI dependencies for unit testing)
 add_library(mti_perfetto_core
+    ${PERFETTO_SDK_DIR}/perfetto.cc
     TraceSourceConfig.cpp
     TraceSourceConfig.h
     MTIPerfettoPlugin.cpp
@@ -55,6 +69,7 @@ add_library(MTIPerfettoPlugin SHARED
 
 target_link_libraries(MTIPerfettoPlugin
     mti_perfetto_core
+    pthread
 )
 
 # Set compiler flags for plugin
@@ -78,6 +93,7 @@ add_executable(mti_plugin_core_test
 
 target_link_libraries(mti_plugin_core_test
     mti_perfetto_core
+    pthread
 )
 
 # Enable testing

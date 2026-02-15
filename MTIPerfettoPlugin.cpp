@@ -4,6 +4,31 @@
 #include <algorithm>
 #include <cstring>
 
+// Perfetto SDK integration (Phase 2b)
+#ifdef __has_include
+#if __has_include("perfetto.h")
+#include "perfetto.h"
+#define PERFETTO_AVAILABLE 1
+#else
+#define PERFETTO_AVAILABLE 0
+#endif
+#else
+#define PERFETTO_AVAILABLE 0
+#endif
+
+#if PERFETTO_AVAILABLE
+// Define trace categories for Perfetto
+PERFETTO_DEFINE_CATEGORIES(
+    perfetto::Category("arm.fastmodels"),
+    perfetto::Category("arm.fastmodels.inst"),
+    perfetto::Category("arm.fastmodels.mem"),
+    perfetto::Category("arm.fastmodels.interrupt"),
+    perfetto::Category("arm.fastmodels.counter")
+);
+
+PERFETTO_TRACK_EVENT_STATIC_STORAGE();
+#endif
+
 // PerfettoTraceBuffer implementation
 PerfettoTraceBuffer::PerfettoTraceBuffer(size_t buffer_size, 
                                        unsigned int high_water_mark_percent,
@@ -102,10 +127,21 @@ MTIPerfettoPlugin::~MTIPerfettoPlugin() {
     Finalize();
 }
 
+bool MTIPerfettoPlugin::Finalize() {
+    // Emit any buffered events to Perfetto
+    EmitBufferedEvents();
+    
+    // Write the trace file
+    WriteTraceFile();
+    
+    return true;
+}
+
 bool MTIPerfettoPlugin::RegisterSimulation(MTI::SystemTraceInterface* sti,
                                           const std::string& config_file,
                                           const std::string& output_file) {
     sti_ = sti;
+    output_trace_file_ = output_file;
     
     if (!sti_) {
         last_error_ = "SystemTraceInterface pointer is null";
@@ -123,6 +159,12 @@ bool MTIPerfettoPlugin::RegisterSimulation(MTI::SystemTraceInterface* sti,
     const unsigned int HWM_PERCENT = 80;
     
     trace_buf_.reset(new PerfettoTraceBuffer(BUFFER_SIZE, HWM_PERCENT, output_file));
+    
+    // Initialize Perfetto SDK (Phase 2b)
+    if (!InitializePerfetto()) {
+        fprintf(stderr, "[MTIPerfettoPlugin] Warning: Perfetto initialization failed, trace emission disabled\n");
+        // Don't fail - callbacks can still buffer events even if Perfetto SDK not available
+    }
     
     // Scan and register trace sources
     if (!ScanAndRegisterTraceSources()) {
@@ -196,27 +238,208 @@ const std::string& MTIPerfettoPlugin::GetLastError() const {
     return last_error_;
 }
 
-bool MTIPerfettoPlugin::Finalize() {
-    // Phase 2: Emit all buffered events to Perfetto before finalizing
-    // This is called when simulation ends
-    fprintf(stderr, "[MTIPerfettoPlugin::Finalize] Finalizing trace with %zu buffered events\n",
-            event_buffer_.size());
-    
-    if (!event_buffer_.empty()) {
-        if (!EmitBufferedEvents()) {
-            fprintf(stderr, "[MTIPerfettoPlugin::Finalize] Warning: failed to emit buffered events\n");
+bool MTIPerfettoPlugin::InitializePerfetto() {
+#if !PERFETTO_AVAILABLE
+    fprintf(stderr, "[MTIPerfettoPlugin::InitializePerfetto] Perfetto SDK not available\n");
+    return false;
+#else
+    try {
+        fprintf(stderr, "[MTIPerfettoPlugin::InitializePerfetto] Initializing Perfetto SDK...\n");
+        
+        // Initialize Perfetto tracing (Phase 2b)
+        perfetto::TracingInitArgs args;
+        args.backends = perfetto::kInProcessBackend;
+        perfetto::Tracing::Initialize(args);
+        perfetto::TrackEvent::Register();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::InitializePerfetto] ✓ Perfetto SDK initialized\n");
+        
+        // Setup tracing session
+        perfetto::TraceConfig cfg;
+        cfg.add_buffers()->set_size_kb(16384);  // 16MB trace buffer
+        
+        auto* ds_cfg = cfg.add_data_sources()->mutable_config();
+        ds_cfg->set_name("track_event");
+        
+        // Enable ARM FastModels trace categories
+        perfetto::protos::gen::TrackEventConfig te_cfg;
+        te_cfg.add_enabled_categories("arm.fastmodels");
+        te_cfg.add_enabled_categories("arm.fastmodels.inst");
+        te_cfg.add_enabled_categories("arm.fastmodels.mem");
+        te_cfg.add_enabled_categories("arm.fastmodels.interrupt");
+        te_cfg.add_enabled_categories("arm.fastmodels.counter");
+        ds_cfg->set_track_event_config_raw(te_cfg.SerializeAsString());
+        
+        tracing_session_ = perfetto::Tracing::NewTrace();
+        tracing_session_->Setup(cfg);
+        tracing_session_->StartBlocking();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::InitializePerfetto] ✓ Tracing session started\n");
+        return true;
+    } catch (const std::exception& e) {
+        fprintf(stderr, "[MTIPerfettoPlugin::InitializePerfetto] Exception: %s\n", e.what());
+        return false;
+    }
+#endif
+}
+
+bool MTIPerfettoPlugin::CreateTrackDescriptors() {
+#if !PERFETTO_AVAILABLE
+    return true;  // Skip if Perfetto not available
+#else
+    try {
+        // Step 1: Collect all unique cores from buffered events
+        std::vector<uint32_t> cores = track_manager_.GetRegisteredCores();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::CreateTrackDescriptors] Creating descriptors for %zu cores\n",
+                cores.size());
+        
+        // Step 2: Create track descriptors for each core (Phase 2b with Perfetto)
+        for (uint32_t core_id : cores) {
+            // INST track descriptor
+            uint64_t inst_uuid = track_manager_.GetInstTrackUUID(core_id);
+            std::string inst_name = track_manager_.GetInstTrackName(core_id);
+            perfetto::Track inst_track(inst_uuid);
+            auto inst_desc = inst_track.Serialize();
+            inst_desc.set_name(inst_name);
+            perfetto::TrackEvent::SetTrackDescriptor(inst_track, inst_desc);
+            
+            fprintf(stderr, "  Core %u: INST track 0x%lx (%s)\n", 
+                    core_id, inst_uuid, inst_name.c_str());
+            
+            // MEM track descriptor
+            uint64_t mem_uuid = track_manager_.GetMemTrackUUID(core_id);
+            std::string mem_name = track_manager_.GetMemTrackName(core_id);
+            perfetto::Track mem_track(mem_uuid);
+            auto mem_desc = mem_track.Serialize();
+            mem_desc.set_name(mem_name);
+            perfetto::TrackEvent::SetTrackDescriptor(mem_track, mem_desc);
         }
+        
+        return true;
+    } catch (const std::exception& e) {
+        fprintf(stderr, "[MTIPerfettoPlugin::CreateTrackDescriptors] Exception: %s\n", e.what());
+        return false;
+    }
+#endif
+}
+
+bool MTIPerfettoPlugin::EmitBufferedEvents() {
+#if !PERFETTO_AVAILABLE
+    fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Perfetto SDK not available\n");
+    return true;  // Not fatal, just log
+#else
+    if (!tracing_session_) {
+        fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Tracing session not initialized\n");
+        return false;
     }
     
-    if (trace_buf_) {
-        if (!trace_buf_->Flush()) {
-            fprintf(stderr, "[MTIPerfettoPlugin] Warning: failed to flush final trace buffer: %s\n",
-                   trace_buf_->GetLastError().c_str());
+    try {
+        // Step 1: Sort events by timestamp (matching test scenario pattern)
+        fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Sorting %zu events by timestamp...\n",
+                event_buffer_.size());
+        
+        std::stable_sort(event_buffer_.begin(), event_buffer_.end(),
+                         [](const BufferedEvent& a, const BufferedEvent& b) {
+                             return a.ns < b.ns;
+                         });
+        
+        // Step 2: Create track descriptors
+        CreateTrackDescriptors();
+        
+        // Step 3: Emit events to Perfetto (Phase 2b implementation)
+        fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Emitting %zu events to Perfetto...\n",
+                event_buffer_.size());
+        
+        size_t inst_events = 0, mem_events = 0, other_events = 0;
+        
+        for (const auto& evt : event_buffer_) {
+            if (evt.source_name == "INST") {
+                // Instruction event (zero-duration instant)
+                uint64_t inst_uuid = track_manager_.GetInstTrackUUID(evt.core_id);
+                TRACE_EVENT_INSTANT("arm.fastmodels.inst", "Instruction",
+                                    perfetto::Track(inst_uuid),
+                                    evt.ns,
+                                    "pc", static_cast<int64_t>(evt.pc));
+                inst_events++;
+                
+            } else if (evt.source_name == "MEMACCESS") {
+                // Memory access event (zero-duration instant)
+                uint64_t mem_uuid = track_manager_.GetMemTrackUUID(evt.core_id);
+                TRACE_EVENT_INSTANT("arm.fastmodels.mem", "MemAccess",
+                                    perfetto::Track(mem_uuid),
+                                    evt.ns,
+                                    "address", static_cast<int64_t>(evt.metadata));
+                mem_events++;
+                
+            } else {
+                // Other events
+                other_events++;
+            }
+        }
+        
+        fprintf(stderr, "  Emitted: INST=%zu, MEM=%zu, OTHER=%zu\n",
+                inst_events, mem_events, other_events);
+        
+        // Flush events to Perfetto internal buffer
+        perfetto::TrackEvent::Flush();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] ✓ Events flushed to Perfetto\n");
+        return true;
+    } catch (const std::exception& e) {
+        fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Exception: %s\n", e.what());
+        return false;
+    }
+#endif
+}
+
+bool MTIPerfettoPlugin::WriteTraceFile() {
+#if !PERFETTO_AVAILABLE
+    fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Perfetto SDK not available\n");
+    return true;  // Not fatal
+#else
+    if (!tracing_session_) {
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Tracing session not initialized\n");
+        return true;  // Already finalized
+    }
+    
+    try {
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Stopping tracing session...\n");
+        
+        // Stop tracing and read trace data
+        tracing_session_->StopBlocking();
+        std::vector<char> trace_data = tracing_session_->ReadTraceBlocking();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] ✓ Trace session stopped (%zu bytes)\n",
+                trace_data.size());
+        
+        // Write to file
+        if (trace_data.empty()) {
+            fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Warning: Trace data is empty\n");
+        }
+        
+        std::ofstream output(output_trace_file_, std::ios::binary);
+        if (!output.is_open()) {
+            fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Error: Cannot open %s for writing\n",
+                    output_trace_file_.c_str());
             return false;
         }
+        
+        output.write(&trace_data[0], std::streamsize(trace_data.size()));
+        output.close();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] ✓ Trace written to %s\n",
+                output_trace_file_.c_str());
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] File size: %zu bytes\n", trace_data.size());
+        
+        return true;
+    } catch (const std::exception& e) {
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Exception: %s\n", e.what());
+        return false;
     }
-    return true;
+#endif
 }
+
 
 // Phase 2 methods: Event buffering and emission
 
@@ -232,7 +455,8 @@ void MTIPerfettoPlugin::BufferEvent(uint64_t cycle, uint64_t pc, uint32_t core_i
     // Add event to buffer (thread-safe)
     {
         std::lock_guard<std::mutex> lock(buffer_mutex_);
-        event_buffer_.push_back(BufferedEvent(ns, pc, core_id, event_name, source_name));
+        BufferedEvent evt(ns, pc, core_id, event_name, source_name);
+        event_buffer_.push_back(evt);
     }
     
     // Progress indicator for very high event counts
@@ -240,82 +464,4 @@ void MTIPerfettoPlugin::BufferEvent(uint64_t cycle, uint64_t pc, uint32_t core_i
         fprintf(stderr, "[MTIPerfettoPlugin] Buffered %zu events so far...\n", 
                 event_buffer_.size());
     }
-}
-
-bool MTIPerfettoPlugin::EmitBufferedEvents() {
-    // Step 1: Sort events by timestamp (matching test scenario pattern)
-    fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Sorting %zu events by timestamp...\n",
-            event_buffer_.size());
-    
-    std::stable_sort(event_buffer_.begin(), event_buffer_.end(),
-                     [](const BufferedEvent& a, const BufferedEvent& b) {
-                         return a.ns < b.ns;
-                     });
-    
-    // Step 2: Create track descriptors (matching test scenario pattern)
-    CreateTrackDescriptors();
-    
-    // Step 3: Emit events to Perfetto
-    // For now, just log that we would emit to Perfetto
-    // Phase 2b will implement actual Perfetto SDK calls
-    fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Ready to emit %zu events to Perfetto\n",
-            event_buffer_.size());
-    
-    // Count by event type
-    size_t inst_events = 0, mem_events = 0, other_events = 0;
-    for (const auto& evt : event_buffer_) {
-        if (evt.source_name == "INST") inst_events++;
-        else if (evt.source_name == "MEMACCESS") mem_events++;
-        else other_events++;
-    }
-    
-    fprintf(stderr, "  Events: INST=%zu, MEM=%zu, OTHER=%zu\n",
-            inst_events, mem_events, other_events);
-    
-    return true;
-}
-
-size_t MTIPerfettoPlugin::GetBufferedEventCount() const {
-    return event_buffer_.size();
-}
-
-MTIPerfettoTrackManager& MTIPerfettoPlugin::GetTrackManager() {
-    return track_manager_;
-}
-
-void MTIPerfettoPlugin::SetTimebaseConfig(const TimebaseConfig& config) {
-    timebase_config_ = config;
-    fprintf(stderr, "[MTIPerfettoPlugin] Timebase set: %.1f GHz, cycle_offset=%lu\n",
-            timebase_config_.frequency_hz / 1e9, timebase_config_.cycle_offset);
-}
-
-bool MTIPerfettoPlugin::InitializePerfetto() {
-    // Step 1: Initialize Perfetto SDK (Phase 2b)
-    // This will be implemented with actual Perfetto SDK calls
-    fprintf(stderr, "[MTIPerfettoPlugin::InitializePerfetto] Perfetto initialization stub\n");
-    return true;
-}
-
-bool MTIPerfettoPlugin::CreateTrackDescriptors() {
-    // Step 1: Collect all unique cores from buffered events
-    std::vector<uint32_t> cores = track_manager_.GetRegisteredCores();
-    
-    fprintf(stderr, "[MTIPerfettoPlugin::CreateTrackDescriptors] Creating descriptors for %zu cores\n",
-            cores.size());
-    
-    // Step 2: For each core, we would call Perfetto::SetTrackDescriptor
-    // This will be implemented with actual Perfetto SDK calls (Phase 2b)
-    for (uint32_t core_id : cores) {
-        uint64_t inst_uuid = track_manager_.GetInstTrackUUID(core_id);
-        std::string inst_name = track_manager_.GetInstTrackName(core_id);
-        fprintf(stderr, "  Core %u: INST track 0x%lx (%s)\n", 
-                core_id, inst_uuid, inst_name.c_str());
-    }
-    
-    return true;
-}
-
-bool MTIPerfettoPlugin::WriteTraceFile() {
-    // This will write the final trace file (Phase 2b)
-    fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Trace file write stub\n");
 }
