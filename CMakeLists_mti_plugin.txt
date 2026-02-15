@@ -1,26 +1,34 @@
 cmake_minimum_required(VERSION 3.10)
-project(MTIPerfettoPlugin)
+project(MTIPerfettoPlugin VERSION 1.0)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC")
 
 # Find required packages
 find_package(RapidJSON REQUIRED)
 
-# Option to specify ARM Fast Models installation directory
-set(FM_INSTALL_DIR "" CACHE PATH "ARM Fast Models installation directory")
+# ARM Fast Models SDK is required for MTI plugin
+set(FM_INSTALL_DIR "" CACHE PATH "ARM Fast Models installation directory (REQUIRED)")
+
+# Verify MTI SDK is available
+if(NOT FM_INSTALL_DIR)
+    message(FATAL_ERROR "FM_INSTALL_DIR must be set to ARM Fast Models installation directory")
+endif()
+
+if(NOT EXISTS "${FM_INSTALL_DIR}/include/fmruntime/MTI/ModelTraceInterface.h")
+    message(FATAL_ERROR "Cannot find MTI headers in ${FM_INSTALL_DIR}/include/fmruntime/MTI/")
+endif()
 
 # Include directories
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 include_directories(${RAPIDJSON_INCLUDE_DIRS})
+include_directories(${FM_INSTALL_DIR}/include)
 
-# If FM_INSTALL_DIR is provided, add MTI headers
-if(FM_INSTALL_DIR)
-    include_directories(${FM_INSTALL_DIR}/include)
-    link_directories(${FM_INSTALL_DIR}/lib)
-endif()
+# Link directories
+link_directories(${FM_INSTALL_DIR}/lib)
 
-# Core plugin library (without MTI dependencies)
+# Core plugin library (without MTI dependencies for unit testing)
 add_library(mti_perfetto_core
     TraceSourceConfig.cpp
     TraceSourceConfig.h
@@ -36,27 +44,27 @@ target_include_directories(mti_perfetto_core PUBLIC
 )
 
 # Main plugin dynamic library (requires MTI SDK)
-if(FM_INSTALL_DIR)
-    add_library(MTIPerfettoPlugin SHARED
-        MTIPerfettoPluginEntry.cpp
-    )
-    
-    target_link_libraries(MTIPerfettoPlugin
-        mti_perfetto_core
-    )
-    
-    # Set output directory for the library
-    set_target_properties(MTIPerfettoPlugin PROPERTIES
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
-        PREFIX "lib"
-    )
-    
-    message(STATUS "MTI Perfetto Plugin will be built at: ${CMAKE_BINARY_DIR}/lib/libMTIPerfettoPlugin.so")
-else()
-    message(WARNING "FM_INSTALL_DIR not provided. To build the full plugin, use:")
-    message(WARNING "  cmake -DFM_INSTALL_DIR=/path/to/ARM/FastModelsPortfolio_11.30 ..")
-    message(STATUS "Building core library only (without MTI dependencies)")
-endif()
+add_library(MTIPerfettoPlugin SHARED
+    MTIPerfettoPluginEntry.cpp
+)
+
+target_link_libraries(MTIPerfettoPlugin
+    mti_perfetto_core
+)
+
+# Set compiler flags for plugin
+target_compile_options(MTIPerfettoPlugin PRIVATE -fPIC -shared)
+
+# Set output directory and naming
+set_target_properties(MTIPerfettoPlugin PROPERTIES
+    OUTPUT_NAME perfetto_trace
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+
+message(STATUS "MTI Perfetto Plugin will be built as: ${CMAKE_BINARY_DIR}/lib/libperfetto_trace.so")
+message(STATUS "Using ARM Fast Models from: ${FM_INSTALL_DIR}")
 
 # Unit test for core components (no MTI dependencies)
 add_executable(mti_plugin_core_test
@@ -77,8 +85,7 @@ add_test(
 
 # Installation targets
 install(TARGETS mti_perfetto_core DESTINATION lib)
-if(FM_INSTALL_DIR)
-    install(TARGETS MTIPerfettoPlugin DESTINATION lib)
-endif()
+install(TARGETS MTIPerfettoPlugin DESTINATION lib)
 install(FILES TraceSourceConfig.h MTIPerfettoPlugin.h TraceEventCallback.h
         DESTINATION include)
+install(FILES trace_sources_config.json DESTINATION etc/mti-perfetto)

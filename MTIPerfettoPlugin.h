@@ -2,20 +2,14 @@
 #define MTI_PERFETTO_PLUGIN_H
 
 #include "TraceSourceConfig.h"
+// Include actual MTI headers instead of forward declarations
+// This ensures full type definitions are available for templates
+#include "MTI/ModelTraceInterface.h"
 #include <string>
 #include <memory>
 #include <map>
 #include <vector>
 #include <cstdint>
-
-// Forward declarations for MTI types
-namespace MTI {
-class SystemTraceInterface;
-class ComponentTraceInterface;
-class TraceSource;
-class EventClass;
-class EventRecord;
-}
 
 /**
  * @brief Perfetto trace buffer with high-water mark flushing
