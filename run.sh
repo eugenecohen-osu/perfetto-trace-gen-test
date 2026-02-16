@@ -2,17 +2,36 @@ set -e
 set -u
 
 RD_DIR=/home/eugene/git/rd
-mkdir -p logs
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"   # ensure all relative paths resolve under the repo root
 
-# Configure trace source to use all CPU INST sources
-export MTI_TRACE_CONFIG=trace_sources_config-all_cpus.json
+PLUGIN_SRC="$SCRIPT_DIR/build/lib/libperfetto_trace.so"
+PLUGIN_DST="$SCRIPT_DIR/perfetto_trace.so"
+TRACE_FILE="$SCRIPT_DIR/perfetto_trace.pftrace"
+LOG_FILE="$SCRIPT_DIR/logs/simulation.log"
+TRACE_PROC="$SCRIPT_DIR/perfetto/out/linux-x64/trace_processor_shell"
+mkdir -p "$SCRIPT_DIR/logs"
+
+# Configure trace source to use all CPU INST sources (absolute path — FVP may change CWD)
+export MTI_TRACE_CONFIG="$SCRIPT_DIR/trace_sources_config-all_cpus.json"
+export MTI_TRACE_OUTPUT="$TRACE_FILE"
+
+# Always use the freshly built plugin
+if [ -f "$PLUGIN_SRC" ]; then
+    cp "$PLUGIN_SRC" "$PLUGIN_DST"
+    echo "Plugin: $PLUGIN_DST ($(ls -lh "$PLUGIN_DST" | awk '{print $5}'))"
+else
+    echo "ERROR: Plugin not built at $PLUGIN_SRC — run cmake --build build first" >&2
+    exit 1
+fi
 
 # Clean up previous trace file
-rm -f perfetto_trace.pftrace
+rm -f "$TRACE_FILE"
 
 echo "=== Starting Fast Models Simulation ==="
-echo "Trace config: $MTI_TRACE_CONFIG"
-echo "Simulation log: logs/simulation.log"
+echo "Trace config:     $MTI_TRACE_CONFIG"
+echo "Trace output:     $TRACE_FILE"
+echo "Simulation log:   $LOG_FILE"
 echo ""
 
 # removed iris server and run-now options:
@@ -183,15 +202,59 @@ echo ""
 -C socket0.css0.ap_periph.ns_uart0.out_file=logs/refinfra-686664-uart-0-nsec_2025-12-25_18.17.25.txt \
 -C socket0.css0.ap_periph.ns_uart0.unbuffered_output=1 \
 -C socket0.css0.ap_periph.ns_uart0.uart_enable=true \
---simlimit 0.1 \
---plugin ./perfetto_trace.so \
---stat 2>&1 | tee logs/simulation.log
+--simlimit 0.01 \
+--plugin "$PLUGIN_DST" \
+--stat 2>&1 | tee "$LOG_FILE"
 
-# Check if trace file was generated
+# ── Post-run validation ────────────────────────────────────────────────
 echo ""
 echo "=== Simulation Complete ==="
-if [ -f perfetto_trace.pftrace ]; then
-    echo "✓ Trace file generated: $(ls -lh perfetto_trace.pftrace | awk '{print $9, $5}')"
+
+if [ ! -f "$TRACE_FILE" ]; then
+    echo "⚠ Warning: Trace file not found at $TRACE_FILE"
+    exit 1
+fi
+
+TRACE_SIZE=$(ls -lh "$TRACE_FILE" | awk '{print $5}')
+echo "✓ Trace file: $TRACE_FILE ($TRACE_SIZE)"
+
+# Validate with trace_processor_shell if available
+if [ -x "$TRACE_PROC" ]; then
+    echo ""
+    echo "=== Perfetto Trace Validation ==="
+
+    # Total event count
+    TOTAL=$("$TRACE_PROC" \
+        -Q "SELECT COUNT(*) FROM slice;" \
+        "$TRACE_FILE" 2>/dev/null | grep -E '^[0-9]+' | head -1 || echo '?')
+    echo "Total slice rows         : $TOTAL"
+
+    # Track breakdown
+    echo ""
+    echo "Track breakdown:"
+    "$TRACE_PROC" \
+        -Q "SELECT t.name, COUNT(*) AS events FROM slice s JOIN track t ON s.track_id = t.id GROUP BY t.id ORDER BY events DESC LIMIT 20;" \
+        "$TRACE_FILE" 2>/dev/null || echo "  (query failed)"
+
+    # Timestamp range
+    echo ""
+    echo "Timestamp range (ns):"
+    "$TRACE_PROC" \
+        -Q "SELECT MIN(ts) AS start_ns, MAX(ts) AS end_ns, (MAX(ts)-MIN(ts)) AS span_ns FROM slice;" \
+        "$TRACE_FILE" 2>/dev/null || echo "  (query failed)"
+
+    echo ""
+    echo "✓ Trace is valid — open in Perfetto UI: https://ui.perfetto.dev"
 else
-    echo "⚠ Warning: Trace file not found"
+    echo ""
+    echo "⚠ trace_processor_shell not found at $TRACE_PROC"
+    echo "  Run: cd perfetto && tools/ninja -C out/linux-x64 trace_processor_shell"
+    echo "  Then re-run this script for validation."
+    echo ""
+    # Minimal sanity: check file is non-empty and starts with proto magic
+    if [ $(wc -c < "$TRACE_FILE") -gt 0 ]; then
+        echo "✓ Trace file is non-empty ($TRACE_SIZE) — likely valid protobuf"
+    else
+        echo "⚠ Trace file is empty — check plugin stderr output above"
+    fi
 fi

@@ -1,0 +1,295 @@
+{
+  "description": "MTI Trace Source Configuration - All CPU INST Sources",
+  "version": "1.0",
+  "comment": "Traces all CPU instruction sources from all cores, clusters, and app groups discovered in the RD_V3_R1 simulation model",
+  "trace_sources": [
+    {
+      "name": "CPU INST 1",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group00.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group00.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 2",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group00.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group00.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 3",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group00.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group00.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 4",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group01.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group01.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 5",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group01.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group01.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 6",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group01.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group01.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 7",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group02.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group02.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 8",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group02.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group02.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 9",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group02.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group02.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 10",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group03.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group03.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 11",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group03.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group03.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 12",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group03.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group03.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 13",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group04.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group04.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 14",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group04.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group04.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 15",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group04.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group04.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 16",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group05.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group05.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 17",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group05.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group05.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 18",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group05.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group05.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 19",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group06.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group06.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 20",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group06.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css0.lcp_app_group06.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 21",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.lcp_app_group06.lcp.cpu.INST",
+      "description": "Instruction trace from css0.lcp_app_group06.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 22",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.sysctrl.mcp.cpu.INST",
+      "description": "Instruction trace from css0.sysctrl.mcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 23",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.sysctrl.rse.cpu.INST",
+      "description": "Instruction trace from css0.sysctrl.rse.cpu.INST"
+    },
+    {
+      "name": "CPU INST 24",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css0.sysctrl.scp.cpu.INST",
+      "description": "Instruction trace from css0.sysctrl.scp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 25",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group00.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group00.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 26",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group00.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group00.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 27",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group00.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group00.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 28",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group01.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group01.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 29",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group01.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group01.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 30",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group01.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group01.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 31",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group02.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group02.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 32",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group02.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group02.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 33",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group02.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group02.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 34",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group03.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group03.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 35",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group03.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group03.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 36",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group03.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group03.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 37",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group04.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group04.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 38",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group04.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group04.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 39",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group04.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group04.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 40",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group05.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group05.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 41",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group05.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group05.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 42",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group05.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group05.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 43",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group06.app0.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group06.app0.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 44",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group06.app1.cluster.cpu0.INST",
+      "description": "Instruction trace from css1.lcp_app_group06.app1.cluster.cpu0.INST"
+    },
+    {
+      "name": "CPU INST 45",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.lcp_app_group06.lcp.cpu.INST",
+      "description": "Instruction trace from css1.lcp_app_group06.lcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 46",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.sysctrl.mcp.cpu.INST",
+      "description": "Instruction trace from css1.sysctrl.mcp.cpu.INST"
+    },
+    {
+      "name": "CPU INST 47",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.sysctrl.rse.cpu.INST",
+      "description": "Instruction trace from css1.sysctrl.rse.cpu.INST"
+    },
+    {
+      "name": "CPU INST 48",
+      "comment": "Full path specification",
+      "path": "RD_V3_R1.socket0.css1.sysctrl.scp.cpu.INST",
+      "description": "Instruction trace from css1.sysctrl.scp.cpu.INST"
+    }
+  ]
+}

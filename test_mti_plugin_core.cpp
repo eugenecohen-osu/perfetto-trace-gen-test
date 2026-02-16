@@ -7,51 +7,31 @@
 #include <cstring>
 
 /**
- * @brief Test PerfettoTraceBuffer functionality
+ * @brief Test MTIPerfettoPlugin::BufferConfig defaults and SetBufferConfig()
  */
-bool TestTraceBuffer() {
-    std::cout << "=== Testing PerfettoTraceBuffer ===" << std::endl;
-    
-    // Create a small buffer for testing
-    PerfettoTraceBuffer buffer(1024, 80, "/tmp/test_trace.pftrace");
-    
-    // Test initial state
-    assert(buffer.GetUsagePercent() == 0);
-    assert(!buffer.IsHighWaterMarkReached());
-    std::cout << "  ✓ Initial state correct" << std::endl;
-    
-    // Test writing data
-    const char* test_data = "Hello, Perfetto!";
-    size_t test_size = strlen(test_data);
-    
-    assert(buffer.Write(test_data, test_size));
-    assert(buffer.GetUsagePercent() > 0);
-    std::cout << "  ✓ Write successful (usage: " << buffer.GetUsagePercent() << "%)" << std::endl;
-    
-    // Write more data to reach high-water mark
-    char filler[512] = {0};
-    for (int i = 0; i < 1; ++i) {
-        assert(buffer.Write(filler, sizeof(filler)));
-    }
-    std::cout << "  ✓ Multiple writes successful (usage: " << buffer.GetUsagePercent() << "%)" << std::endl;
-    
-    // Test flush
-    assert(buffer.Flush());
-    assert(buffer.GetUsagePercent() == 0);
-    std::cout << "  ✓ Flush successful" << std::endl;
-    
-    // Test buffer overflow protection
-    char large_data[2048];
-    std::fill_n(large_data, 2048, 'X');
-    
-    bool overflow_result = buffer.Write(large_data, 2048);
-    if (!overflow_result) {
-        std::cout << "  ✓ Buffer overflow protection working: " << buffer.GetLastError() << std::endl;
-    } else {
-        std::cout << "  ✗ Buffer overflow not detected!" << std::endl;
-        return false;
-    }
-    
+bool TestBufferConfig() {
+    std::cout << "=== Testing MTIPerfettoPlugin BufferConfig ===" << std::endl;
+
+    MTIPerfettoPlugin plugin;
+
+    // Verify default BufferConfig values
+    MTIPerfettoPlugin::BufferConfig cfg;
+    assert(cfg.buffer_size_kb == 32768);
+    assert(cfg.high_water_mark_percent == 80);
+    assert(cfg.file_write_period_ms == 1000);
+    assert(cfg.estimated_bytes_per_event == 75);
+    std::cout << "  \u2713 Default BufferConfig values correct" << std::endl;
+
+    // Verify SetBufferConfig is accepted without error
+    cfg.buffer_size_kb = 65536;
+    cfg.high_water_mark_percent = 75;
+    plugin.SetBufferConfig(cfg);
+    std::cout << "  \u2713 SetBufferConfig accepted" << std::endl;
+
+    // Verify initial event count is zero
+    assert(plugin.GetEventCount() == 0);
+    std::cout << "  \u2713 Initial event count is 0" << std::endl;
+
     return true;
 }
 
@@ -181,7 +161,7 @@ int main() {
     
     bool all_passed = true;
     
-    all_passed &= TestTraceBuffer();
+    all_passed &= TestBufferConfig();
     all_passed &= TestPluginConfiguration();
     all_passed &= TestTraceEventCallbackUUID();
     all_passed &= TestSourceMatchingPatterns();

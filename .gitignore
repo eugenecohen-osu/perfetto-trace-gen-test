@@ -3,3 +3,24 @@ build
 build_config_test
 build_mti_plugin
 build_mti
+
+# Compiled artifacts at repo root
+*.so
+*.a
+*.o
+
+# Trace output files
+*.pftrace
+
+# Simulation and run logs
+logs/
+simulation_run.txt
+phase4_simulation.log
+build_output.log
+trace-sources.txt
+
+# SDK build output
+sdk/lib/
+
+# Editor
+.vscode/

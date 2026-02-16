@@ -104,6 +104,7 @@ static MTIPerfettoTracePluginFactory* g_factory = nullptr;
 extern "C" {
     PLUGIN_INTERFACE_WEXP eslapi::CAInterface* GetCAInterface()
     {
+        fprintf(stderr, "=== [MTIPerfettoPlugin] NEW write_into_file build loaded (v2.0) ===\n");
         if (!g_factory) {
             g_factory = new MTIPerfettoTracePluginFactory();
         }
@@ -165,11 +166,15 @@ eslapi::CADIReturn_t MTIPerfettoTracePlugin::RegisterSimulation(eslapi::CAInterf
         fprintf(stderr, "[MTIPerfettoTrace] Using default trace config: %s\n", config_file);
     }
 
+    // Determine output file — prefer MTI_TRACE_OUTPUT env var, fallback to fixed name
+    const char* env_output = std::getenv("MTI_TRACE_OUTPUT");
+    std::string output_file = env_output ? env_output : "perfetto_trace.pftrace";
+    fprintf(stderr, "[MTIPerfettoTrace] Output trace: %s\n", output_file.c_str());
+
     // Initialize core plugin
-    if (!core_plugin_.RegisterSimulation(sti, config_file, "perfetto_trace.pftrace")) {
+    if (!core_plugin_.RegisterSimulation(sti, config_file, output_file)) {
         fprintf(stderr, "[MTIPerfettoTrace] Failed to init core plugin: %s\n",
-               core_plugin_.GetLastError().c_str());
-        return Error("Failed to initialize core plugin");
+               core_plugin_.GetLastError().c_str());        return Error("Failed to initialize core plugin");
     }
 
     // Check if there is at least one component with trace
@@ -190,19 +195,19 @@ eslapi::CADIReturn_t MTIPerfettoTracePlugin::RegisterSimulation(eslapi::CAInterf
             continue;
 
         std::string comp_path = sti->GetComponentTracePath(idx);
-        fprintf(stderr, "[MTIPerfettoTrace] Scanning component: %s (idx=%d)\n", comp_path.c_str(), idx);
+        //fprintf(stderr, "[MTIPerfettoTrace] Scanning component: %s (idx=%d)\n", comp_path.c_str(), idx);
 
         // Get the INST trace source
         MTI::TraceSource *source = cti->GetTraceSource("INST");
         if (!source) {
-            fprintf(stderr, "[MTIPerfettoTrace] No INST source in %s\n", comp_path.c_str());
+            //fprintf(stderr, "[MTIPerfettoTrace] No INST source in %s\n", comp_path.c_str());
             continue;
         }
 
         // Check configuration
         auto matches = config_mgr.FindMatches(comp_path, "INST");
         if (matches.empty()) {
-            fprintf(stderr, "[MTIPerfettoTrace] INST not in config for %s\n", comp_path.c_str());
+            //fprintf(stderr, "[MTIPerfettoTrace] INST not in config for %s\n", comp_path.c_str());
             continue;
         }
 
@@ -261,17 +266,20 @@ void MTIPerfettoTracePlugin::OnInstEvent(const MTI::EventClass *event_class,
     // Extract PC from event record
     uint64_t pc = record->Get<uint64_t>(event_class, inst_pc_index_);
     
-    // For now, use a placeholder cycle counter
-    // In a real implementation, this would come from the system timer or event record
+    // TODO: Get real cycle count from MTI EventRecord or system timer.
+    // For now, use placeholder. Replace with:
+    //   uint64_t cycle = record->GetCycleCount(); // or appropriate MTI API
     static uint64_t cycle_counter = 0;
     uint64_t cycle = cycle_counter++;
     
-    // Use the component_id set during RegisterSimulation (maps to core_id)
+    // Convert cycle to nanoseconds using timebase config
+    // Default TimebaseConfig: 1 GHz → 1 ns/cycle
+    uint64_t ns = cycle;  // At 1 GHz, cycle == nanosecond
+    
     uint32_t core_id = current_component_id_;
     
-    // Buffer the event in the core plugin
-    // Source name "INST" identifies instruction trace events
-    core_plugin_.BufferEvent(cycle, pc, core_id, "Instruction", "INST");
+    // Emit directly to Perfetto (no intermediate buffer)
+    core_plugin_.EmitInstEvent(ns, pc, core_id);
 }
 
 void MTIPerfettoTracePlugin::OnInstEvent_Thunk(void * user_data,

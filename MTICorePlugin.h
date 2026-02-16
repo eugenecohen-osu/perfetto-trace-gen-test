@@ -11,62 +11,41 @@
 #include "TraceSourceConfig.h"
 #include <string>
 
-// Forward declarations for MTI types
 namespace MTI {
 class SystemTraceInterface;
 }
 
-/**
- * @brief Core plugin logic - wraps MTIPerfettoPlugin and configuration
- */
 class MTICorePlugin {
 public:
-    /**
-     * @brief Initialize with STI and configuration
-     */
     bool RegisterSimulation(MTI::SystemTraceInterface* sti,
                            const std::string& config_file,
                            const std::string& output_file);
-    
-    /**
-     * @brief Get configuration manager
-     */
+
     TraceSourceConfigManager& GetConfigManager() {
         return config_mgr_;
     }
-    
-    /**
-     * @brief Get trace buffer
-     */
-    PerfettoTraceBuffer* GetTraceBuffer() {
-        return plugin_.GetTraceBuffer();
+
+    /// Emit an instruction event directly to Perfetto (no buffering).
+    void EmitInstEvent(uint64_t ns, uint64_t pc, uint32_t core_id) {
+        plugin_.EmitInstEvent(ns, pc, core_id);
     }
-    
-    /**
-     * @brief Get last error message
-     */
+
+    /// Emit a memory access event directly to Perfetto.
+    void EmitMemEvent(uint64_t ns, uint64_t address, uint32_t size,
+                      bool is_read, uint32_t core_id) {
+        plugin_.EmitMemEvent(ns, address, size, is_read, core_id);
+    }
+
     const std::string& GetLastError() const {
         return last_error_;
     }
-    
-    /**
-     * @brief Buffer an event for deferred emission to Perfetto
-     * @param cycle Simulation cycle count
-     * @param pc Program counter value
-     * @param core_id Core/component ID
-     * @param event_name Human readable event name
-     * @param source_name Trace source name (e.g., "INST", "MEMACCESS")
-     */
-    void BufferEvent(uint64_t cycle, uint64_t pc, uint32_t core_id,
-                     const std::string& event_name, const std::string& source_name) {
-        plugin_.BufferEvent(cycle, pc, core_id, event_name, source_name);
-    }
-    
-    /**
-     * @brief Shutdown and flush buffers
-     */
+
     bool Finalize() {
         return plugin_.Finalize();
+    }
+
+    MTIPerfettoPlugin& GetPlugin() {
+        return plugin_;
     }
 
 private:

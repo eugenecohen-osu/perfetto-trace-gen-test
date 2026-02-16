@@ -45,6 +45,8 @@ link_directories(${PERFETTO_SDK_DIR}/lib)
 # Core plugin library (without MTI dependencies for unit testing)
 add_library(mti_perfetto_core
     ${PERFETTO_SDK_DIR}/perfetto.cc
+    PerfettoCategories.cpp
+    PerfettoCategories.h
     TraceSourceConfig.cpp
     TraceSourceConfig.h
     MTIPerfettoPlugin.cpp
@@ -108,6 +110,6 @@ add_test(
 install(TARGETS mti_perfetto_core DESTINATION lib)
 install(TARGETS MTIPerfettoPlugin DESTINATION lib)
 install(FILES TraceSourceConfig.h MTIPerfettoPlugin.h MTIPerfettoTrackManager.h
-              TimebaseConfig.h TraceEventCallback.h
+              TimebaseConfig.h TraceEventCallback.h PerfettoCategories.h
         DESTINATION include)
 install(FILES trace_sources_config.json DESTINATION etc/mti-perfetto)

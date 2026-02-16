@@ -166,19 +166,19 @@ eslapi::CADIReturn_t MTIPerfettoPluginImpl::RegisterSimulation(eslapi::CAInterfa
         }
         
         std::string component_path = sti->GetComponentTracePath(comp_idx);
-        fprintf(stderr, "[MTIPerfettoTrace] Scanning component: %s\n", component_path.c_str());
+        //fprintf(stderr, "[MTIPerfettoTrace] Scanning component: %s\n", component_path.c_str());
         
         // Get the INST trace source (our target for initial implementation)
         MTI::TraceSource* inst_source = cti->GetTraceSource("INST");
         if (!inst_source) {
-            fprintf(stderr, "[MTIPerfettoTrace] No INST source in %s\n", component_path.c_str());
+            //fprintf(stderr, "[MTIPerfettoTrace] No INST source in %s\n", component_path.c_str());
             continue;
         }
         
         // Check if this component matches our configuration
         auto matches = config_mgr.FindMatches(component_path, "INST");
         if (matches.empty()) {
-            fprintf(stderr, "[MTIPerfettoTrace] INST source not configured for %s\n", component_path.c_str());
+            //fprintf(stderr, "[MTIPerfettoTrace] INST source not configured for %s\n", component_path.c_str());
             continue;
         }
         
@@ -236,17 +236,20 @@ void MTIPerfettoPluginImpl::HandleInstEvent(const MTI::EventClass* event_class,
         return;
     }
     
-    // Try to extract PC field if available
     MTI::ValueIndex pc_index = event_class->GetValueIndex("PC");
-    if (pc_index >= 0) {
-        try {
-            uint64_t pc = record->Get<uint64_t>(event_class, pc_index);
-            fprintf(stderr, "[INST] PC: 0x%016lx\n", pc);
-        } catch (...) {
-            // Field extraction failed, continue
-        }
+    if (pc_index < 0) return;
+
+    uint64_t pc = 0;
+    try {
+        pc = record->Get<uint64_t>(event_class, pc_index);
+    } catch (...) {
+        return;
     }
-    
-    // TODO: Write to Perfetto trace buffer
-    // This will be done in Phase 2 when implementing Perfetto packet encoding
+
+    // TODO: Get real cycle from MTI record. Placeholder for now.
+    static uint64_t cycle_counter = 0;
+    uint64_t ns = cycle_counter++;  // At 1 GHz, cycle == ns
+
+    // Emit directly to Perfetto (no intermediate buffer)
+    core_plugin_.EmitInstEvent(ns, pc, 0 /*core_id*/);
 }
