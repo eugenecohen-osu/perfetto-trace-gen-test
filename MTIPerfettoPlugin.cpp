@@ -56,15 +56,60 @@ bool PerfettoTraceBuffer::Write(const void* data, size_t size) {
         return true; // Nothing to write
     }
     
-    // Check if write would overflow
-    if (current_pos_ + size > buffer_size_) {
-        last_error_ = "Buffer overflow: insufficient space for write";
-        return false;
+    // If single write exceeds buffer, split into multiple writes
+    if (size > buffer_size_) {
+        size_t offset = 0;
+        while (offset < size) {
+            size_t chunk_size = std::min(buffer_size_, size - offset);
+            if (!Write(static_cast<const uint8_t*>(data) + offset, chunk_size)) {
+                return false;
+            }
+            offset += chunk_size;
+        }
+        return true;
+    }
+    
+    // Check if write would overflow, and flush if needed
+    while (current_pos_ + size > buffer_size_) {
+        unsigned int usage_before = GetUsagePercent();
+        
+        if (!Flush()) {
+            last_error_ = "Failed to flush buffer before write";
+            return false;
+        }
+        
+        fprintf(stderr, "[PerfettoTraceBuffer] Auto-flushed at %u%% usage (%zu bytes), ready for next batch\n",
+                usage_before, current_pos_);
+        
+        // Reset position after successful flush
+        current_pos_ = 0;
+        
+        // If buffer is still too small, this is an unrecoverable error
+        if (size > buffer_size_) {
+            last_error_ = "Single write exceeds buffer size even after flush";
+            return false;
+        }
     }
     
     // Copy data to buffer
     std::memcpy(buffer_.data() + current_pos_, data, size);
     current_pos_ += size;
+    
+    // Check if we've reached high-water mark
+    if (IsHighWaterMarkReached()) {
+        unsigned int usage = GetUsagePercent();
+        fprintf(stderr, "[PerfettoTraceBuffer] High-water mark reached at %u%% (%zu/%zu bytes)\n",
+                usage, current_pos_, buffer_size_);
+        
+        // Flush automatically when high-water mark is reached
+        if (!Flush()) {
+            last_error_ = "Failed to auto-flush at high-water mark";
+            return false;
+        }
+        
+        fprintf(stderr, "[PerfettoTraceBuffer] Auto-flushed, buffer reset for next batch\n");
+        current_pos_ = 0;
+    }
     
     return true;
 }
@@ -324,6 +369,77 @@ bool MTIPerfettoPlugin::CreateTrackDescriptors() {
 #endif
 }
 
+bool MTIPerfettoPlugin::FlushBufferToDisk() {
+    if (event_buffer_.empty()) {
+        return true;  // Nothing to flush
+    }
+    
+#if !PERFETTO_AVAILABLE
+    fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] Perfetto SDK not available, skipping flush\n");
+    event_buffer_.clear();
+    return true;
+#else
+    if (!tracing_session_) {
+        fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] Tracing session not initialized\n");
+        return false;
+    }
+    
+    try {
+        size_t num_events = event_buffer_.size();
+        fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] Flushing %zu events to disk...\n", num_events);
+        
+        // Sort events by timestamp
+        std::stable_sort(event_buffer_.begin(), event_buffer_.end(),
+                         [](const BufferedEvent& a, const BufferedEvent& b) {
+                             return a.ns < b.ns;
+                         });
+        
+        // Emit sorted events to Perfetto
+        for (const auto& evt : event_buffer_) {
+            if (evt.source_name == "INST") {
+                uint64_t inst_uuid = track_manager_.GetInstTrackUUID(evt.core_id);
+                TRACE_EVENT_INSTANT("arm.fastmodels.inst", "Instruction",
+                                    perfetto::Track(inst_uuid),
+                                    evt.ns,
+                                    "pc", static_cast<int64_t>(evt.pc));
+            } else if (evt.source_name == "MEMACCESS") {
+                uint64_t mem_uuid = track_manager_.GetMemTrackUUID(evt.core_id);
+                TRACE_EVENT_INSTANT("arm.fastmodels.mem", "MemAccess",
+                                    perfetto::Track(mem_uuid),
+                                    evt.ns,
+                                    "address", static_cast<int64_t>(evt.metadata));
+            }
+        }
+        
+        // Flush Perfetto events to internal buffer
+        perfetto::TrackEvent::Flush();
+        
+        // Read trace data from Perfetto
+        std::vector<char> trace_data = tracing_session_->ReadTraceBlocking();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] Read %zu bytes from Perfetto session\n",
+                trace_data.size());
+        
+        // Write to our PerfettoTraceBuffer (handles auto-flush at high-water mark)
+        if (!trace_buf_->Write(trace_data.data(), trace_data.size())) {
+            fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] Error writing to buffer: %s\n",
+                    trace_buf_->GetLastError().c_str());
+            return false;
+        }
+        
+        // Clear event buffer for next batch
+        event_buffer_.clear();
+        
+        fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] ✓ Flushed batch to disk\n");
+        return true;
+        
+    } catch (const std::exception& e) {
+        fprintf(stderr, "[MTIPerfettoPlugin::FlushBufferToDisk] Exception: %s\n", e.what());
+        return false;
+    }
+#endif
+}
+
 bool MTIPerfettoPlugin::EmitBufferedEvents() {
 #if !PERFETTO_AVAILABLE
     fprintf(stderr, "[MTIPerfettoPlugin::EmitBufferedEvents] Perfetto SDK not available\n");
@@ -460,11 +576,24 @@ void MTIPerfettoPlugin::BufferEvent(uint64_t cycle, uint64_t pc, uint32_t core_i
         std::lock_guard<std::mutex> lock(buffer_mutex_);
         BufferedEvent evt(ns, pc, core_id, event_name, source_name);
         event_buffer_.push_back(evt);
-    }
-    
-    // Progress indicator for very high event counts
-    if (event_buffer_.size() % 100000 == 0) {
-        fprintf(stderr, "[MTIPerfettoPlugin] Buffered %zu events so far...\n", 
-                event_buffer_.size());
+        
+        // Periodic flush threshold: 1M events
+        // This keeps both memory usage and Perfetto session size bounded
+        static const size_t FLUSH_THRESHOLD = 1000000;
+        if (event_buffer_.size() % FLUSH_THRESHOLD == 0 && event_buffer_.size() > 0) {
+            fprintf(stderr, "[MTIPerfettoPlugin] Event buffer threshold reached (%zu events), flushing to disk...\n",
+                    event_buffer_.size());
+            
+            // Note: FlushBufferToDisk modifies event_buffer_ (clears it), but we're holding the lock
+            // This is safe because callbacks are single-threaded by MTI design
+            if (!FlushBufferToDisk()) {
+                fprintf(stderr, "[MTIPerfettoPlugin] Warning: Flush failed, attempting to continue\n");
+                // Don't fail - continue buffering even if flush had issues
+            }
+        } else if (event_buffer_.size() % 100000 == 0) {
+            // Progress indicator every 100K events
+            fprintf(stderr, "[MTIPerfettoPlugin] Buffered %zu events so far...\n", 
+                    event_buffer_.size());
+        }
     }
 }

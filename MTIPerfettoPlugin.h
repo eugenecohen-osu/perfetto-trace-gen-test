@@ -186,6 +186,17 @@ public:
      * @return true if emission successful
      */
     bool EmitBufferedEvents();
+    
+    /**
+     * @brief Flush current buffered events to Perfetto and write to disk
+     *
+     * Periodically called during simulation when event buffer reaches threshold.
+     * Emits events, writes data to trace buffer (with auto-flush), clears buffer.
+     * Implements streaming writes with high-water mark flushing.
+     *
+     * @return true if flush successful
+     */
+    bool FlushBufferToDisk();
 
     /**
      * @brief Get buffered event count
