@@ -168,6 +168,7 @@ mkdir -p logs
 -C socket0.css0.ap_periph.ns_uart0.out_file=logs/refinfra-686664-uart-0-nsec_2025-12-25_18.17.25.txt \
 -C socket0.css0.ap_periph.ns_uart0.unbuffered_output=1 \
 -C socket0.css0.ap_periph.ns_uart0.uart_enable=true \
+--simlimit 1 \
 --plugin ./perfetto_trace.so \
 -I \
 -R \

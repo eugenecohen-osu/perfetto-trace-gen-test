@@ -57,6 +57,8 @@ private:
 
     void OnInstEvent(const MTI::EventClass *event_class,
                     const MTI::EventRecord *record);
+    
+    void DumpAvailableTraceSources(MTI::SystemTraceInterface *sti);
 };
 
 /**
@@ -220,6 +222,10 @@ eslapi::CADIReturn_t MTIPerfettoTracePlugin::RegisterSimulation(eslapi::CAInterf
         fprintf(stderr, "[MTIPerfettoTrace] Successfully registered INST callback\n");
     }
 
+    // Dump all available trace sources for diagnostic purposes
+    fprintf(stderr, "[MTIPerfettoTrace] Dumping available trace sources to trace-sources.txt\n");
+    DumpAvailableTraceSources(sti);
+
     fprintf(stderr, "[MTIPerfettoTrace] RegisterSimulation complete\n");
     return eslapi::CADI_STATUS_OK;
 }
@@ -263,6 +269,72 @@ void MTIPerfettoTracePlugin::OnInstEvent_Thunk(void * user_data,
 {
     MTIPerfettoTracePlugin *plugin = reinterpret_cast<MTIPerfettoTracePlugin *>(user_data);
     plugin->OnInstEvent(event_class, record);
+}
+
+void MTIPerfettoTracePlugin::DumpAvailableTraceSources(MTI::SystemTraceInterface *sti)
+{
+    FILE *fp = fopen("trace-sources.txt", "w");
+    if (!fp) {
+        fprintf(stderr, "[MTIPerfettoTrace] Failed to open trace-sources.txt for writing\n");
+        return;
+    }
+
+    fprintf(fp, "=== Available MTI Trace Sources ===\n");
+    fprintf(fp, "Format: path.to.component.TRACE_SOURCE_NAME [fields]\n\n");
+
+    MTI::SystemTraceInterface::TraceComponentIndex num_components = sti->GetNumOfTraceComponents();
+    int total_sources = 0;
+
+    for (MTI::SystemTraceInterface::TraceComponentIndex idx = 0; idx < num_components; ++idx) {
+        eslapi::CAInterface *caif = sti->GetComponentTrace(idx);
+        MTI::ComponentTraceInterface *cti = caif->ObtainPointer<MTI::ComponentTraceInterface>();
+        
+        if (!cti)
+            continue;
+
+        std::string comp_path = sti->GetComponentTracePath(idx);
+        int num_sources = cti->GetNumOfTraceSources();
+        
+        if (num_sources == 0)
+            continue;  // Skip components with no trace sources
+
+        // Iterate through all trace sources using index-based GetTraceSource
+        for (int src_idx = 0; src_idx < num_sources; ++src_idx) {
+            MTI::TraceSource *source = cti->GetTraceSource(src_idx);
+            if (source) {
+                const char* source_name = source->GetName();
+                if (!source_name)
+                    source_name = "(unnamed)";
+                
+                // Build full path: component_path.TRACE_SOURCE_NAME
+                std::string full_path = comp_path + "." + source_name;
+                
+                // Get field information
+                int num_fields = source->GetNumFields();
+                std::string fields_info = "[";
+                for (int f = 0; f < num_fields; ++f) {
+                    const MTI::EventFieldType *field = source->GetField(f);
+                    if (field) {
+                        const char* field_name = field->GetName();
+                        if (field_name) {
+                            if (f > 0) fields_info += ", ";
+                            fields_info += field_name;
+                        }
+                    }
+                }
+                fields_info += "]";
+                
+                // Write single-line format
+                fprintf(fp, "%-100s %s\n", full_path.c_str(), fields_info.c_str());
+                total_sources++;
+            }
+        }
+    }
+
+    fprintf(fp, "\n=== Total Trace Sources: %d ===\n", total_sources);
+    fclose(fp);
+    
+    fprintf(stderr, "[MTIPerfettoTrace] Dumped %d available trace sources to trace-sources.txt\n", total_sources);
 }
 
 /////////////////////////////////////////////////////////////////////////////
