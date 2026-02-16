@@ -50,6 +50,19 @@ public:
     }
     
     /**
+     * @brief Buffer an event for deferred emission to Perfetto
+     * @param cycle Simulation cycle count
+     * @param pc Program counter value
+     * @param core_id Core/component ID
+     * @param event_name Human readable event name
+     * @param source_name Trace source name (e.g., "INST", "MEMACCESS")
+     */
+    void BufferEvent(uint64_t cycle, uint64_t pc, uint32_t core_id,
+                     const std::string& event_name, const std::string& source_name) {
+        plugin_.BufferEvent(cycle, pc, core_id, event_name, source_name);
+    }
+    
+    /**
      * @brief Shutdown and flush buffers
      */
     bool Finalize() {

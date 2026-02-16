@@ -52,6 +52,7 @@ private:
     MTICorePlugin core_plugin_;
     MTI::EventClass *inst_event_class_;
     MTI::ValueIndex inst_pc_index_;
+    uint32_t current_component_id_;  // Track which component is registering callbacks
     eslapi::CAInterfaceRegistry interface_registry_;
 
     void OnInstEvent(const MTI::EventClass *event_class,
@@ -121,6 +122,7 @@ MTIPerfettoTracePlugin::MTIPerfettoTracePlugin(const char *instance_name_,
     : instance_name_(instance_name_),
       inst_event_class_(nullptr),
       inst_pc_index_(-1),
+      current_component_id_(0),
       interface_registry_("MTIPerfettoTracePlugin")
 {
     interface_registry_.Register<PluginInstance>(this);
@@ -175,7 +177,7 @@ eslapi::CADIReturn_t MTIPerfettoTracePlugin::RegisterSimulation(eslapi::CAInterf
             continue;
 
         std::string comp_path = sti->GetComponentTracePath(idx);
-        fprintf(stderr, "[MTIPerfettoTrace] Scanning component: %s\n", comp_path.c_str());
+        fprintf(stderr, "[MTIPerfettoTrace] Scanning component: %s (idx=%d)\n", comp_path.c_str(), idx);
 
         // Get the INST trace source
         MTI::TraceSource *source = cti->GetTraceSource("INST");
@@ -193,7 +195,8 @@ eslapi::CADIReturn_t MTIPerfettoTracePlugin::RegisterSimulation(eslapi::CAInterf
 
         fprintf(stderr, "[MTIPerfettoTrace] Registering INST for %s\n", comp_path.c_str());
 
-        // Get PC field
+        // Store component ID for callback use
+        current_component_id_ = idx;
         const MTI::EventFieldType *field = source->GetField("PC");
         if (!field)
             return Error("No field named \"PC\" found in \"INST\" trace source.");
@@ -238,11 +241,20 @@ void MTIPerfettoTracePlugin::OnInstEvent(const MTI::EventClass *event_class,
     if (!event_class || !record)
         return;
 
-    // Extract PC
+    // Extract PC from event record
     uint64_t pc = record->Get<uint64_t>(event_class, inst_pc_index_);
-    fprintf(stderr, "[INST] PC: 0x%016lx\n", pc);
-
-    // TODO: Write to Perfetto buffer
+    
+    // For now, use a placeholder cycle counter
+    // In a real implementation, this would come from the system timer or event record
+    static uint64_t cycle_counter = 0;
+    uint64_t cycle = cycle_counter++;
+    
+    // Use the component_id set during RegisterSimulation (maps to core_id)
+    uint32_t core_id = current_component_id_;
+    
+    // Buffer the event in the core plugin
+    // Source name "INST" identifies instruction trace events
+    core_plugin_.BufferEvent(cycle, pc, core_id, "Instruction", "INST");
 }
 
 void MTIPerfettoTracePlugin::OnInstEvent_Thunk(void * user_data,
