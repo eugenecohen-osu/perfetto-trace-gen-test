@@ -4,6 +4,21 @@ set -u
 RD_DIR=/home/eugene/git/rd
 mkdir -p logs
 
+# Configure trace source to use all CPU INST sources
+export MTI_TRACE_CONFIG=trace_sources_config-all_cpus.json
+
+# Clean up previous trace file
+rm -f perfetto_trace.pftrace
+
+echo "=== Starting Fast Models Simulation ==="
+echo "Trace config: $MTI_TRACE_CONFIG"
+echo "Simulation log: logs/simulation.log"
+echo ""
+
+# removed iris server and run-now options:
+# -I \
+# -R \
+
 /home/eugene/FVP_RD_V3_R1/models/Linux64_armv8l_GCC-9.3/FVP_RD_V3_R1 \
 -C socket0.css0.sysctrl.rse.rom.raw_image=$RD_DIR/output/rdv3r1/rdv3r1/tf_m_rom.bin \
 --data socket0.css0.sysctrl.rse.cpu=$RD_DIR/output/rdv3r1/rdv3r1/tf_m_flash.bin@0xB0000000 \
@@ -168,8 +183,15 @@ mkdir -p logs
 -C socket0.css0.ap_periph.ns_uart0.out_file=logs/refinfra-686664-uart-0-nsec_2025-12-25_18.17.25.txt \
 -C socket0.css0.ap_periph.ns_uart0.unbuffered_output=1 \
 -C socket0.css0.ap_periph.ns_uart0.uart_enable=true \
---simlimit 1 \
+--simlimit 0.1 \
 --plugin ./perfetto_trace.so \
--I \
--R \
---stat
+--stat 2>&1 | tee logs/simulation.log
+
+# Check if trace file was generated
+echo ""
+echo "=== Simulation Complete ==="
+if [ -f perfetto_trace.pftrace ]; then
+    echo "✓ Trace file generated: $(ls -lh perfetto_trace.pftrace | awk '{print $9, $5}')"
+else
+    echo "⚠ Warning: Trace file not found"
+fi

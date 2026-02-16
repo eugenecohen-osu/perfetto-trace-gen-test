@@ -399,8 +399,8 @@ bool MTIPerfettoPlugin::WriteTraceFile() {
     return true;  // Not fatal
 #else
     if (!tracing_session_) {
-        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Tracing session not initialized\n");
-        return true;  // Already finalized
+        fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] Tracing session already finalized, skipping write\n");
+        return true;  // Already written
     }
     
     try {
@@ -412,6 +412,9 @@ bool MTIPerfettoPlugin::WriteTraceFile() {
         
         fprintf(stderr, "[MTIPerfettoPlugin::WriteTraceFile] ✓ Trace session stopped (%zu bytes)\n",
                 trace_data.size());
+        
+        // Clear the session pointer to make this function idempotent
+        tracing_session_.reset();
         
         // Write to file
         if (trace_data.empty()) {

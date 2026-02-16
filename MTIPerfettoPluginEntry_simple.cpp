@@ -15,6 +15,7 @@
 // Now include our plugin headers (which have forward declarations of MTI types)
 #include "MTICorePlugin.h"
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 /**
@@ -154,8 +155,18 @@ eslapi::CADIReturn_t MTIPerfettoTracePlugin::RegisterSimulation(eslapi::CAInterf
     if (!sti)
         return eslapi::CADI_STATUS_IllegalArgument;
 
+    // Check for custom trace config file via environment variable
+    const char* config_file = "trace_sources_config.json";
+    const char* env_config = std::getenv("MTI_TRACE_CONFIG");
+    if (env_config) {
+        config_file = env_config;
+        fprintf(stderr, "[MTIPerfettoTrace] Using trace config from environment: %s\n", config_file);
+    } else {
+        fprintf(stderr, "[MTIPerfettoTrace] Using default trace config: %s\n", config_file);
+    }
+
     // Initialize core plugin
-    if (!core_plugin_.RegisterSimulation(sti, "trace_sources_config.json", "perfetto_trace.pftrace")) {
+    if (!core_plugin_.RegisterSimulation(sti, config_file, "perfetto_trace.pftrace")) {
         fprintf(stderr, "[MTIPerfettoTrace] Failed to init core plugin: %s\n",
                core_plugin_.GetLastError().c_str());
         return Error("Failed to initialize core plugin");
